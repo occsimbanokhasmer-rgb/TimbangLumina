@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { api } from './api.js'
+import Requests from './requests.jsx'   // ← CHANGED: capital R, matches the file name
 
 // Example feature: Notes (Create, Read, Update, Delete).
 // Replace this with your own system, but keep the pattern:
@@ -46,7 +47,7 @@ export default function App() {
   return (
     <main className="wrap">
       {isStaging && <div className="staging">STAGING: this is your dev branch, not the released version</div>}
-      <h1>IT304 Project Template</h1>
+      <h1>TimbangLumina</h1>   {/* ← CHANGED: your project name */}
       <p className="muted">React frontend → PHP API → MySQL. Replace this page with your own system.</p>
 
       <form onSubmit={add} className="row">
@@ -79,6 +80,10 @@ export default function App() {
           {notes.length === 0 && <li className="muted">No notes yet.</li>}
         </ul>
       )}
+
+      <hr />
+      <h2>Requests</h2>
+      <Requests />   {/* ← CHANGED: added here, inside <main> */}
     </main>
   )
 }
