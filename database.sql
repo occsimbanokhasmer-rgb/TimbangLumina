@@ -1,5 +1,5 @@
-CREATE DATABASE IF NOT EXISTS khasmer_timbanglumina
-  CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci;
+CREATE DATABASE IF NOT EXISTS khasmer_timbanglumina;
+
 USE khasmer_timbanglumina;
 
 SET FOREIGN_KEY_CHECKS = 0;
