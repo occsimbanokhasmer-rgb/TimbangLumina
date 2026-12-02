@@ -1,89 +1,119 @@
-import { useEffect, useState } from 'react'
-import { api } from './api.js'
-import Requests from './requests.jsx'   // ← CHANGED: capital R, matches the file name
+import { useCallback, useEffect, useState } from 'react';
+import { api } from './api.js';
+import Icon from './components/Icon.jsx';
+import { ToastProvider } from './components/Toast.jsx';
+import Login, { Mark } from './pages/Login.jsx';
+import Today from './pages/Today.jsx';
+import Tickets from './pages/Tickets.jsx';
+import Resource from './pages/Resource.jsx';
+import Daily from './pages/Daily.jsx';
+import Users from './pages/Users.jsx';
 
-// Example feature: Notes (Create, Read, Update, Delete).
-// Replace this with your own system, but keep the pattern:
-// React component -> api.js -> /api/<file>.php -> MySQL
+const NAV = [
+  ['today', 'Today', 'today'],
+  ['tickets', 'Tickets', 'ticket'],
+  ['trucks', 'Trucks', 'truck'],
+  ['customers', 'Customers', 'people'],
+  ['daily', 'Daily totals', 'chart'],
+];
 
-const isStaging = window.location.hostname.includes('-dev.')
+// Only supervisors see this tab (the PHP API checks the role too).
+const STAFF_TAB = ['staff', 'Staff', 'staff'];
+
+const TRUCK_FIELDS = [
+  { key: 'plate_number', label: 'Plate number', required: true },
+  { key: 'owner_name', label: 'Owner', required: true },
+];
+
+const CUSTOMER_FIELDS = [
+  { key: 'name', label: 'Name', required: true },
+  { key: 'contact_number', label: 'Contact number' },
+  { key: 'address', label: 'Address' },
+];
 
 export default function App() {
-  const [notes, setNotes] = useState([])
-  const [title, setTitle] = useState('')
-  const [editing, setEditing] = useState(null)   // { id, title }
-  const [error, setError] = useState('')
-  const [loading, setLoading] = useState(true)
+  const [user, setUser] = useState(undefined); // undefined = checking, false = signed out
+  const [tab, setTab] = useState('today');
+  const [openNew, setOpenNew] = useState(false);
 
-  async function load() {
+  useEffect(() => {
+    api
+      .get('auth.php')
+      .then(setUser)
+      .catch(() => setUser(false));
+  }, []);
+
+  const clearOpenNew = useCallback(() => setOpenNew(false), []);
+
+  async function logout() {
     try {
-      setError('')
-      setNotes(await api.get('notes.php'))
-    } catch (e) {
-      setError(e.message)
+      await api.post('auth.php?action=logout');
+    } catch {
+      /* the session may already be gone; sign out on screen anyway */
     } finally {
-      setLoading(false)
+      setUser(false);
+      setTab('today');
     }
   }
-  useEffect(() => { load() }, [])
 
-  async function add(e) {
-    e.preventDefault()
-    if (!title.trim()) return
-    try { await api.post('notes.php', { title }); setTitle(''); load() }
-    catch (e) { setError(e.message) }
+  function newTicket() {
+    setTab('tickets');
+    setOpenNew(true);
   }
-  async function save(e) {
-    e.preventDefault()
-    try { await api.put(`notes.php?id=${editing.id}`, { title: editing.title }); setEditing(null); load() }
-    catch (e) { setError(e.message) }
-  }
-  async function remove(id) {
-    if (!confirm('Delete this note?')) return
-    try { await api.del(`notes.php?id=${id}`); load() }
-    catch (e) { setError(e.message) }
+
+  if (user === undefined) return <p className="boot">Loading…</p>;
+  if (!user) {
+    return (
+      <ToastProvider>
+        <Login onLogin={setUser} />
+      </ToastProvider>
+    );
   }
 
   return (
-    <main className="wrap">
-      {isStaging && <div className="staging">STAGING: this is your dev branch, not the released version</div>}
-      <h1>TimbangLumina</h1>   {/* ← CHANGED: your project name */}
-      <p className="muted">React frontend → PHP API → MySQL. Replace this page with your own system.</p>
+    <ToastProvider>
+      <div className="shell">
+        <aside className="side">
+          <div className="brand-row">
+            <Mark />
+            <span className="brand-name">TimbangLumina</span>
+          </div>
 
-      <form onSubmit={add} className="row">
-        <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="New note…" maxLength={200} />
-        <button>Add</button>
-      </form>
+          <nav className="side-nav" aria-label="Main">
+            {(user.role === 'supervisor' ? [...NAV, STAFF_TAB] : NAV).map(([id, label, icon]) => (
+              <button
+                key={id}
+                className={tab === id ? 'navlink active' : 'navlink'}
+                aria-current={tab === id ? 'page' : undefined}
+                onClick={() => setTab(id)}
+              >
+                <Icon name={icon} />
+                <span>{label}</span>
+              </button>
+            ))}
+          </nav>
 
-      {error && <p className="error">⚠ {error}</p>}
-      {loading ? <p className="muted">Loading…</p> : (
-        <ul className="list">
-          {notes.map((n) => (
-            <li key={n.id}>
-              {editing?.id === n.id ? (
-                <form onSubmit={save} className="row">
-                  <input value={editing.title} onChange={(e) => setEditing({ ...editing, title: e.target.value })} autoFocus />
-                  <button>Save</button>
-                  <button type="button" className="ghost" onClick={() => setEditing(null)}>Cancel</button>
-                </form>
-              ) : (
-                <>
-                  <span>{n.title}</span>
-                  <span className="actions">
-                    <button className="ghost" onClick={() => setEditing({ id: n.id, title: n.title })}>Edit</button>
-                    <button className="ghost danger" onClick={() => remove(n.id)}>Delete</button>
-                  </span>
-                </>
-              )}
-            </li>
-          ))}
-          {notes.length === 0 && <li className="muted">No notes yet.</li>}
-        </ul>
-      )}
+          <div className="side-user">
+            <div className="who">
+              <span className="who-name">{user.name}</span>
+              <span className="who-role">{user.role}</span>
+            </div>
+            <button className="btn ghost" onClick={logout} aria-label="Sign out">
+              <Icon name="logout" />
+              <span className="logout-text">Sign out</span>
+            </button>
+          </div>
+        </aside>
 
-      <hr />
-      <h2>Requests</h2>
-      <Requests />   {/* ← CHANGED: added here, inside <main> */}
-    </main>
-  )
+        <main className="main">
+          {tab === 'today' && <Today user={user} onNewTicket={newTicket} onOpenTickets={() => setTab('tickets')} />}
+          {tab === 'tickets' && <Tickets user={user} openNew={openNew} onOpenedNew={clearOpenNew} />}
+          {tab === 'trucks' && <Resource title="Trucks" noun="truck" endpoint="trucks.php" fields={TRUCK_FIELDS} />}
+          {tab === 'customers' && <Resource title="Customers" noun="customer" endpoint="customers.php" fields={CUSTOMER_FIELDS} />}
+          {tab === 'daily' && <Daily user={user} />}
+          {tab === 'staff' && user.role === 'supervisor' && <Users user={user} />}
+        </main>
+      </div>
+    </ToastProvider>
+  );
 }
