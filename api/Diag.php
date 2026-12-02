@@ -2,9 +2,13 @@
 // TEMPORARY: shows the STRUCTURE of the server's config.php (names and types only,
 // never values) so the database connection can be set up. DELETE THIS FILE AFTER USE.
 header('Content-Type: application/json');
-$file = dirname(__DIR__) . '/config.php';
-$out = ['config_php_exists' => is_file($file), 'readable' => is_readable($file)];
-if (is_readable($file)) {
+$file = '';
+$level = 0;
+foreach ([1 => dirname(__DIR__), 2 => dirname(__DIR__, 2), 3 => dirname(__DIR__, 3)] as $n => $dir) {
+    if (is_file($dir . '/config.php')) { $file = $dir . '/config.php'; $level = $n; break; }
+}
+$out = ['config_php_exists' => $file !== '', 'folders_above_api' => $level, 'readable' => $file !== '' && is_readable($file)];
+if ($file !== '' && is_readable($file)) {
     $before = get_defined_constants(true)['user'] ?? [];
     ob_start();
     $res = (static function () use ($file) {

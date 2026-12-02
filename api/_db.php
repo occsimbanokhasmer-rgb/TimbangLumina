@@ -27,8 +27,12 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'OPTIONS') { http_response_code(204);
 // Styles understood: "return [...]", define('DB_HOST', ...), plain variables like $db_host,
 // or a file that already builds its own $pdo.
 function load_server_config(): array {
-    $file = dirname(__DIR__) . '/config.php';
-    if (!is_readable($file)) return [];
+    // The server may keep config.php one, two or three folders above api/.
+    $file = '';
+    foreach ([dirname(__DIR__), dirname(__DIR__, 2), dirname(__DIR__, 3)] as $dir) {
+        if (is_readable($dir . '/config.php')) { $file = $dir . '/config.php'; break; }
+    }
+    if ($file === '') return [];
 
     $before   = get_defined_constants(true)['user'] ?? [];
     $varsPre  = array_keys(get_defined_vars());
@@ -76,7 +80,12 @@ function load_env_file(): array {
 // First non-empty value among these names, looking in config.php values, then env, then .env.
 function setting(array $names, array $cfg, array $fileVars): ?string {
     foreach ($names as $n) {
-        $candidates = [$cfg[strtolower($n)] ?? null, getenv($n), $_SERVER[$n] ?? null, $_ENV[$n] ?? null, $fileVars[$n] ?? null];
+        $candidates = [$cfg[strtolower($n)] ?? null];
+        // Environment variables and .env are read only for database-specific names.
+        // Generic names such as USERNAME or HOST exist on every Windows PC and must be ignored.
+        if (preg_match('/^(DB_|DBHOST|DBPORT|DBNAME|DBUSER|DBPASS|MYSQL|DATABASE_)/', $n)) {
+            array_push($candidates, getenv($n), $_SERVER[$n] ?? null, $_ENV[$n] ?? null, $fileVars[$n] ?? null);
+        }
         foreach ($candidates as $v) {
             if ($v !== false && $v !== null && $v !== '' && !is_object($v)) return (string)$v;
         }
