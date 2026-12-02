@@ -18,10 +18,44 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'OPTIONS') { http_response_code(204);
 
 // --- Database settings ---
 // Where the settings come from, first match wins:
-//   1. environment variables (the server's own settings, used on staging and live)
-//   2. a .env file in api/, in the repo root, or one folder above it
+//   1. config.php one folder above api/ (the staging/live server puts its real login there)
+//   2. environment variables, or a .env file
 //   3. XAMPP defaults (your laptop)
 // Never put a real password in this file or in git.
+
+// Loads the server's config.php in any common style and returns its values by lowercase key.
+// Styles understood: "return [...]", define('DB_HOST', ...), plain variables like $db_host,
+// or a file that already builds its own $pdo.
+function load_server_config(): array {
+    $file = dirname(__DIR__) . '/config.php';
+    if (!is_readable($file)) return [];
+
+    $before   = get_defined_constants(true)['user'] ?? [];
+    $varsPre  = array_keys(get_defined_vars());
+    ob_start();
+    $returned = (static function () use ($file) {
+        $r = include $file;
+        $vars = get_defined_vars();
+        unset($vars['file'], $vars['r']);
+        return [$r, $vars];
+    })();
+    ob_end_clean();
+    [$ret, $vars] = $returned;
+
+    $found = [];
+    $take = function ($arr) use (&$found, &$take) {
+        foreach ($arr as $k => $v) {
+            if (is_array($v)) { $take($v); continue; }
+            if ($v instanceof PDO) { $found['__pdo'] = $v; continue; }
+            if (is_scalar($v) || $v === null) $found[strtolower((string)$k)] = $v;
+        }
+    };
+    if (is_array($ret)) $take($ret);
+    if ($ret instanceof PDO) $found['__pdo'] = $ret;
+    $take($vars);
+    $take(array_diff_key(get_defined_constants(true)['user'] ?? [], $before));
+    return $found;
+}
 
 // Reads KEY=VALUE lines from the first .env file that exists.
 function load_env_file(): array {
@@ -39,45 +73,44 @@ function load_env_file(): array {
     return [];
 }
 
-// Returns the first non-empty value among these names, or null.
-function setting(array $names, array $fileVars): ?string {
+// First non-empty value among these names, looking in config.php values, then env, then .env.
+function setting(array $names, array $cfg, array $fileVars): ?string {
     foreach ($names as $n) {
-        foreach ([getenv($n), $_SERVER[$n] ?? null, $_ENV[$n] ?? null, $fileVars[$n] ?? null] as $v) {
-            if ($v !== false && $v !== null && $v !== '') return (string)$v;
+        $candidates = [$cfg[strtolower($n)] ?? null, getenv($n), $_SERVER[$n] ?? null, $_ENV[$n] ?? null, $fileVars[$n] ?? null];
+        foreach ($candidates as $v) {
+            if ($v !== false && $v !== null && $v !== '' && !is_object($v)) return (string)$v;
         }
     }
     return null;
 }
 
+$cfg      = load_server_config();
 $fileVars = load_env_file();
 
 // A single DATABASE_URL like mysql://user:pass@host:3306/dbname is also understood.
 $url = [];
-$dbUrl = setting(['DATABASE_URL', 'DB_URL', 'MYSQL_URL', 'CLEARDB_DATABASE_URL', 'JAWSDB_URL'], $fileVars);
-if ($dbUrl) {
-    $p = parse_url($dbUrl);
-    if ($p) {
-        $url = [
-            'host' => $p['host'] ?? null,
-            'port' => isset($p['port']) ? (string)$p['port'] : null,
-            'name' => isset($p['path']) ? ltrim($p['path'], '/') : null,
-            'user' => isset($p['user']) ? urldecode($p['user']) : null,
-            'pass' => isset($p['pass']) ? urldecode($p['pass']) : null,
-        ];
-    }
+$dbUrl = setting(['DATABASE_URL', 'DB_URL', 'MYSQL_URL'], $cfg, $fileVars);
+if ($dbUrl && ($p = parse_url($dbUrl))) {
+    $url = [
+        'host' => $p['host'] ?? null,
+        'port' => isset($p['port']) ? (string)$p['port'] : null,
+        'name' => isset($p['path']) ? ltrim($p['path'], '/') : null,
+        'user' => isset($p['user']) ? urldecode($p['user']) : null,
+        'pass' => isset($p['pass']) ? urldecode($p['pass']) : null,
+    ];
 }
 
-$DB_HOST = setting(['DB_HOST', 'DB_HOSTNAME', 'MYSQL_HOST', 'MYSQLHOST', 'DATABASE_HOST'], $fileVars) ?? ($url['host'] ?? null) ?? 'localhost';
-$DB_PORT = setting(['DB_PORT', 'MYSQL_PORT', 'MYSQLPORT', 'DATABASE_PORT'], $fileVars) ?? ($url['port'] ?? null) ?? '3306';
-$DB_NAME = setting(['DB_NAME', 'DB_DATABASE', 'MYSQL_DATABASE', 'MYSQLDATABASE', 'DATABASE_NAME'], $fileVars) ?? ($url['name'] ?? null) ?? 'khasmer_timbanglumina';
-$DB_USER = setting(['DB_USER', 'DB_USERNAME', 'MYSQL_USER', 'MYSQLUSER', 'DATABASE_USER'], $fileVars) ?? ($url['user'] ?? null) ?? 'root';
-$DB_PASS = setting(['DB_PASS', 'DB_PASSWORD', 'MYSQL_PASSWORD', 'MYSQLPASSWORD', 'DATABASE_PASSWORD'], $fileVars) ?? ($url['pass'] ?? null) ?? '';
+$DB_HOST = setting(['DB_HOST', 'DB_HOSTNAME', 'DBHOST', 'HOST', 'HOSTNAME', 'SERVER', 'MYSQL_HOST', 'DATABASE_HOST'], $cfg, $fileVars) ?? ($url['host'] ?? null) ?? 'localhost';
+$DB_PORT = setting(['DB_PORT', 'DBPORT', 'PORT', 'MYSQL_PORT', 'DATABASE_PORT'], $cfg, $fileVars) ?? ($url['port'] ?? null) ?? '3306';
+$DB_NAME = setting(['DB_NAME', 'DB_DATABASE', 'DBNAME', 'DATABASE', 'DB', 'DATABASE_NAME', 'MYSQL_DATABASE', 'NAME'], $cfg, $fileVars) ?? ($url['name'] ?? null) ?? 'khasmer_timbanglumina';
+$DB_USER = setting(['DB_USER', 'DB_USERNAME', 'DBUSER', 'USER', 'USERNAME', 'MYSQL_USER', 'DATABASE_USER'], $cfg, $fileVars) ?? ($url['user'] ?? null) ?? 'root';
+$DB_PASS = setting(['DB_PASS', 'DB_PASSWORD', 'DBPASS', 'PASS', 'PASSWORD', 'MYSQL_PASSWORD', 'DATABASE_PASSWORD'], $cfg, $fileVars) ?? ($url['pass'] ?? null) ?? '';
 
-$pdo = null;
+$pdo = (isset($cfg['__pdo']) && $cfg['__pdo'] instanceof PDO) ? $cfg['__pdo'] : null;
 $dbError = '';
 // "localhost" uses a socket on some servers; if that fails, try 127.0.0.1 over TCP.
 $hosts = ($DB_HOST === 'localhost') ? ['localhost', '127.0.0.1'] : [$DB_HOST];
-foreach ($hosts as $h) {
+foreach ($pdo ? [] : $hosts as $h) {
     try {
         $pdo = new PDO(
             "mysql:host=$h;port=$DB_PORT;dbname=$DB_NAME;charset=utf8mb4",
