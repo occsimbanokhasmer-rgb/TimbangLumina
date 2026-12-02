@@ -1,5 +1,3 @@
-USE khasmer_timbanglumina;
-
 SET FOREIGN_KEY_CHECKS = 0;
 DROP TABLE IF EXISTS weigh_tickets;
 DROP TABLE IF EXISTS fee_brackets;
