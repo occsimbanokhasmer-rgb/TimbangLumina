@@ -60,7 +60,7 @@ CREATE TABLE weigh_tickets (
 
 INSERT INTO users (id, name, username, password_hash, role) VALUES
 (1, 'Vince Abonitalla',   'operator1',   '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'operator'),
-(2, 'Aldrin Bonachita',    'operator2',   '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'operator'),
+(2, 'ALdrin Bonachita',    'operator2',   '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'operator'),
 (3, 'Khasmer Simbano',  'supervisor1', '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'supervisor');
 
 INSERT INTO trucks (id, plate_number, owner_name) VALUES
